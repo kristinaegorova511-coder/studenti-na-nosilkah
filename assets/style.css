@@ -122,6 +122,7 @@ td.row-action { width: 1%; padding: 5px 12px 5px 4px; }
 .badge.amber { color: #875310; background: #fff3da; }
 .badge.red { color: #ae3e3e; background: #ffeded; }
 .badge.gray { color: #58657c; background: #edf0f6; }
+.badge.violet { color: #7548bd; background: #f1eaff; }
 .empty { padding: 22px 18px; color: var(--muted); }
 .filters { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 15px 18px; }
 input, select, textarea {
@@ -892,3 +893,35 @@ a.overview-stat:hover { border-color: #b0bdf1; box-shadow: 0 4px 15px #25396012;
 button.slot { cursor: pointer; }
 .slot-off { color: #9aa5b8; font-size: .78rem; }
 .block-title input { width: auto; }
+
+.record-toggle { border: 0; padding: 0; background: transparent; color: #3154c8; cursor: pointer; text-align: left; }
+.record-details { margin-top: 9px; padding: 10px 12px; border-left: 3px solid #4264f5; background: #f5f7ff; color: #455470; line-height: 1.55; white-space: normal; }
+.patient-card-details { grid-column: 1 / -1; margin-top: 10px; padding: 14px; border: 1px solid #dbe3ef; border-radius: 9px; background: #fff; }
+.patient-info { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 12px 0; }
+.patient-info span { display: block; padding: 9px; border-radius: 7px; background: #f6f8fd; }
+.patient-info small { display: block; color: #6c7790; margin-bottom: 3px; }
+.history-item { display: grid; grid-template-columns: 1fr auto; width: 100%; gap: 8px; margin-top: 7px; padding: 10px; border: 1px solid #dbe3ef; border-radius: 8px; background: #fff; cursor: pointer; text-align: left; }
+.history-item span:first-child small { display: block; color: #6c7790; }
+.history-item .record-details { grid-column: 1 / -1; }
+.slots-box .table-scroll { max-height: 430px; overflow: auto; }
+.slots-box table { min-width: 760px; }
+.slots-box thead th { position: sticky; top: 0; z-index: 2; background: #f6f8fd; }
+
+/* плашки */
+.plates { display: grid; gap: 10px; margin-top: 12px; }
+.plate summary, .plate-row { display: block; padding: 14px 18px; }
+.plate summary { cursor: pointer; list-style: none; }
+.plate[open] summary { border-bottom: 1px solid var(--line); background: #f4f7ff; }
+.plate-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; overflow-wrap: anywhere; }
+.plate-grid small { display: block; color: var(--muted); margin-bottom: 2px; }
+.plate-body { padding: 14px 18px; }
+.plate-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.schedule th, .schedule td { padding: 6px 4px; text-align: center; white-space: nowrap; }
+.schedule th:first-child, .schedule td:first-child { position: sticky; left: 0; background: #fff; padding: 6px 10px; }
+.cal { display: block; min-width: 62px; padding: 5px 6px; border-radius: 6px; font-size: .75rem; }
+.cal.free { background: #e4f6ea; color: #17633a; }
+.cal.busy { background: #fde8eb; color: #9d2637; }
+.cal.off, .cal.past { background: #eef1f6; color: var(--muted); }
+.only-free { display: block; margin-top: 12px; }
+button.cal { width: 100%; border: 2px solid transparent; }
+.cal.free.chosen { background: #17633a; color: #fff; }
