@@ -100,6 +100,7 @@ function ensureColumn(table, column, definition) {
 }
 
 ensureColumn('users', 'doctor_id', 'INTEGER');
+ensureColumn('doctors', 'deleted', 'INTEGER NOT NULL DEFAULT 0');
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_doctor ON users(doctor_id)');
 ensureColumn('patients', 'identifier', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('patients', 'birth_date', "TEXT NOT NULL DEFAULT ''");
@@ -108,7 +109,6 @@ ensureColumn('appointments', 'diagnosis', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('appointments', 'treatment', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('appointments', 'doctor_notes', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('appointments', 'ward_id', 'INTEGER');
-ensureColumn('appointments', 'note', "TEXT NOT NULL DEFAULT ''");
 ensureColumn('appointments', 'closed_at', "TEXT NOT NULL DEFAULT ''");
 
 db.exec(`
@@ -139,35 +139,60 @@ function makeUser(login, password, role, name, patientId = null, doctorId = null
 
 function seed() {
   if (db.prepare('SELECT COUNT(*) AS count FROM users').get().count) return;
-  const patients = [
-    ['Олена Коваль', 34, '+380 67 123 45 67', 'Гострий бронхіт', 'На лікуванні'],
-    ['Іван Петренко', 58, '+380 50 321 65 43', 'Гіпертонія', 'Амбулаторно'],
-    ['Марія Савченко', 27, '+380 63 555 44 33', 'Планове обстеження', 'Виписано']
-  ];
-  const insertPatient = db.prepare('INSERT INTO patients (name, age, phone, diagnosis, status) VALUES (?, ?, ?, ?, ?)');
-  patients.forEach(p => insertPatient.run(...p));
-  const doctors = [
-    ['Др. Андрій Мороз', 'Терапевт', 'Кабінет 201', '1,2,3,4,5', '09:00', '17:00'],
-    ['Др. Софія Романюк', 'Кардіолог', 'Кабінет 305', '1,2,3,4,5', '10:00', '18:00'],
-    ['Др. Максим Лисенко', 'Невролог', 'Кабінет 408', '1,2,3,4,5', '08:00', '14:00']
-  ];
+  const now = new Date();
+  // n-й робочий день від сьогодні (0 — сьогодні або найближчий понеділок)
+  const workday = n => {
+    const d = new Date(now), step = n < 0 ? -1 : 1;
+    const weekend = () => d.getDay() === 0 || d.getDay() === 6;
+    while (weekend()) d.setDate(d.getDate() + 1);
+    for (let left = Math.abs(n); left > 0;) { d.setDate(d.getDate() + step); if (!weekend()) left--; }
+    return localDay(d);
+  };
+  const age = birth => {
+    const [y, m, d] = birth.split('-').map(Number);
+    return now.getFullYear() - y - (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d) ? 1 : 0);
+  };
   const insertDoctor = db.prepare('INSERT INTO doctors (name, specialty, office, work_days, work_start, work_end) VALUES (?, ?, ?, ?, ?, ?)');
-  doctors.forEach(d => insertDoctor.run(...d));
-  const today = localDay(new Date());
-  const insertAppointment = db.prepare('INSERT INTO appointments (patient_id, doctor_id, date, time, status) VALUES (?, ?, ?, ?, ?)');
-  [[1, 1, '09:00', 'Заплановано'], [2, 2, '11:30', 'Підтверджено'], [3, 3, '10:00', 'Завершено']]
-    .forEach(a => insertAppointment.run(a[0], a[1], today, a[2], a[3]));
+  [
+    ['Мороз Андрій Вікторович', 'Терапевт', 'Кабінет 201', '09:00', '17:00', 'doctor', 'doctor123'],
+    ['Романюк Софія Ігорівна', 'Кардіолог', 'Кабінет 305', '10:00', '18:00', 'doctor2', 'doctor123'],
+    ['Лисенко Максим Олегович', 'Невролог', 'Кабінет 408', '08:00', '14:00', 'doctor3', 'doctor123']
+  ].forEach(([name, specialty, office, start, end, login, password], i) => {
+    insertDoctor.run(name, specialty, office, '1,2,3,4,5', start, end);
+    makeUser(login, password, 'doctor', name, null, i + 1);
+  });
+  const insertPatient = db.prepare('INSERT INTO patients (name, birth_date, age, phone, address, diagnosis, status) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  [
+    ['Коваль Олена Сергіївна', '1992-03-14', '+380 67 123 45 67', 'м. Київ, вул. Садова, 8, кв. 24', 'Гострий бронхіт', 'Амбулаторно', 'patient'],
+    ['Петренко Іван Миколайович', '1968-07-02', '+380 50 321 65 43', 'м. Київ, пр. Перемоги, 41, кв. 7', 'Гіпертонічна хвороба II ст.', 'На стаціонарі', 'patient2'],
+    ['Савченко Марія Андріївна', '1999-11-23', '+380 63 555 44 33', 'м. Ірпінь, вул. Центральна, 15', 'Мігрень без аури', 'Амбулаторно', 'patient3'],
+    ['Бондаренко Тарас Юрійович', '1984-01-09', '+380 93 222 18 70', 'м. Бровари, вул. Київська, 102, кв. 56', 'Діагноз не встановлено', 'Амбулаторно', 'patient4']
+  ].forEach(([name, birth, phone, address, diagnosis, status, login], i) => {
+    insertPatient.run(name, birth, age(birth), phone, address, diagnosis, status);
+    makeUser(login, 'patient123', 'patient', name, i + 1);
+  });
   const insertWard = db.prepare('INSERT INTO wards (name, capacity, occupied) VALUES (?, ?, ?)');
-  [['Терапія · Палата 12', 4, 3], ['Кардіологія · Палата 5', 2, 2], ['Неврологія · Палата 8', 3, 1]]
+  [['Терапія · Палата 12', 4, 0], ['Кардіологія · Палата 5', 2, 1], ['Неврологія · Палата 8', 3, 0]]
     .forEach(w => insertWard.run(...w));
-  makeUser('admin', 'admin123', 'admin', 'Адміністратор системи');
-  makeUser('registry', 'registry123', 'registry', 'Реєстратор');
-  makeUser('doctor', 'doctor123', 'doctor', 'Др. Андрій Мороз', null, 1);
-  makeUser('patient', 'patient123', 'patient', 'Олена Коваль', 1);
+  const insertAppointment = db.prepare('INSERT INTO appointments (patient_id, doctor_id, date, time, status, diagnosis, treatment, ward_id, closed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  [
+    [1, 1, workday(-3), '09:00', 'Завершено', 'Гострий бронхіт', 'Амброксол 30 мг тричі на день, рясне пиття, 7 днів.', null, now.toISOString()],
+    [2, 2, workday(-1), '11:30', 'На стаціонарі', 'Гіпертонічна хвороба II ст.', 'Контроль тиску двічі на день, еналаприл 10 мг.', 2, ''],
+    [3, 3, workday(-2), '10:00', 'Завершено', 'Мігрень без аури', 'Ібупрофен 400 мг під час нападу, щоденник головного болю.', null, now.toISOString()],
+    [1, 1, workday(2), '10:30', 'Підтверджено', '', '', null, ''],
+    [4, 2, workday(3), '12:00', 'Заплановано', '', '', null, '']
+  ].forEach(a => insertAppointment.run(...a));
+  db.prepare('INSERT INTO admissions (patient_id, doctor_id, ward_id, appointment_id, admitted_at) VALUES (?, ?, ?, ?, ?)')
+    .run(2, 2, 2, 2, `${workday(-1)}T12:00:00.000Z`);
+  const insertRequest = db.prepare("INSERT INTO requests (patient_id, doctor_id, date, time, note, status) VALUES (?, ?, ?, ?, '', ?)");
+  [[1, 2, workday(4), '11:00', 'Нова'], [4, 3, null, null, 'Нова'], [1, 1, workday(-3), '09:00', 'Оброблено'], [1, 3, workday(-5), '13:00', 'Відхилено']]
+    .forEach(r => insertRequest.run(...r));
+  makeUser('admin', 'admin123', 'admin', 'Гриценко Наталія Петрівна');
+  makeUser('registry', 'registry123', 'registry', 'Ткаченко Юлія Василівна');
 }
 
 seed();
-db.prepare("UPDATE users SET doctor_id = 1 WHERE login = 'doctor' AND doctor_id IS NULL").run();
+db.prepare("UPDATE users SET doctor_id = 1 WHERE login = 'doctor' AND role = 'doctor' AND doctor_id IS NULL AND NOT EXISTS (SELECT 1 FROM users WHERE doctor_id = 1)").run();
 
 function fail(message, status = 400) {
   const error = new Error(message);
@@ -221,7 +246,7 @@ function find(table, id) {
 }
 
 function checkSlot(doctorId, day, time, ownId = null) {
-  const doctor = find('doctors', doctorId);
+  const doctor = findDoctor(doctorId);
   if (!slots(doctor, day).includes(time)) fail('Лікар не працює в цей день або час.');
   const now = new Date();
   const current = `${localDay(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
@@ -231,6 +256,24 @@ function checkSlot(doctorId, day, time, ownId = null) {
     : 'SELECT id FROM appointments WHERE doctor_id = ? AND date = ? AND time = ? AND status != ?';
   const args = ownId ? [doctorId, day, time, 'Скасовано', ownId] : [doctorId, day, time, 'Скасовано'];
   if (db.prepare(query).get(...args)) fail('Цей час уже зайнятий.');
+}
+
+// Зайняті місця рахуються лише за пацієнтами, які зараз лежать у палаті.
+const WARDS = `SELECT w.id, w.name, w.capacity,
+  (SELECT COUNT(*) FROM admissions a WHERE a.ward_id = w.id AND a.discharged_at IS NULL) AS occupied
+  FROM wards w`;
+
+function stayOf(appointmentId) {
+  return db.prepare('SELECT id FROM admissions WHERE appointment_id = ? AND discharged_at IS NULL').get(appointmentId);
+}
+
+// Статуси стаціонару змінюються лише через госпіталізацію та виписку.
+function checkStay(old, status, patientId) {
+  if (old && stayOf(old.id)) {
+    if (status !== old.status || patientId !== old.patient_id) fail('Пацієнт лежить у палаті. Спочатку випишіть його.');
+  } else if (['На стаціонарі', 'Виписано'].includes(status) && status !== old?.status) {
+    fail('Цей статус встановлюється лише через стаціонар.');
+  }
 }
 
 function publicUser(row) {
@@ -249,7 +292,8 @@ function currentUser(req) {
 }
 
 function state(user) {
-  const doctors = db.prepare('SELECT * FROM doctors ORDER BY id').all();
+  const doctors = db.prepare('SELECT * FROM doctors WHERE deleted = 0 ORDER BY id').all();
+  if (user?.role === 'admin') doctors.forEach(d => { d.login = db.prepare('SELECT login FROM users WHERE doctor_id = ?').get(d.id)?.login || ''; });
   const out = { user: publicUser(user), doctors, patients: [], wards: [], appointments: [], requests: [], admissions: [] };
   if (!user) return out;
   const appointments = db.prepare(`
@@ -278,15 +322,18 @@ function state(user) {
   const line = [4, 3, 2, 1, 0].map(n => { const d = new Date(); d.setDate(d.getDate() - n); return [localDay(d), perDay(localDay(d))]; });
   out.stats = {
     patients: count('SELECT COUNT(*) AS n FROM patients'), doctors: doctors.length, today: perDay(localDay(new Date())),
-    free: count('SELECT COALESCE(SUM(capacity - occupied), 0) AS n FROM wards'),
+    free: count(`SELECT COALESCE(SUM(capacity - occupied), 0) AS n FROM (${WARDS})`),
     inCare: count("SELECT COUNT(*) AS n FROM patients WHERE status IN ('На лікуванні', 'На стаціонарі')"), line
   };
   if (user.role === 'patient') {
     out.appointments = appointments.filter(a => a.patient_id === user.patient_id);
+    out.requests = requests.filter(r => r.patient_id === user.patient_id);
     out.admissions = [];
   } else {
     out.patients = db.prepare('SELECT * FROM patients ORDER BY id').all();
-    out.wards = db.prepare('SELECT * FROM wards ORDER BY id').all();
+    if (OFFICE.includes(user.role)) out.patients.forEach(p => { p.login = db.prepare('SELECT login FROM users WHERE patient_id = ?').get(p.id)?.login || ''; });
+    if (user.role === 'admin') out.staff = db.prepare("SELECT id, login, role, name, doctor_id FROM users WHERE role != 'patient' ORDER BY role, name").all();
+    out.wards = db.prepare(`${WARDS} ORDER BY w.id`).all();
     out.appointments = appointments;
     if (OFFICE.includes(user.role)) out.requests = requests;
   }
@@ -295,7 +342,7 @@ function state(user) {
 
 function calendar(user, doctorId, from) {
   need(user, [...STAFF, 'patient']);
-  const doctor = find('doctors', doctorId);
+  const doctor = findDoctor(doctorId);
   const today = localDay(new Date());
   const start = /^\d{4}-\d{2}-\d{2}$/.test(from) && from > today ? from : today;
   return Array.from({ length: 14 }, (_, i) => {
@@ -310,7 +357,7 @@ function calendar(user, doctorId, from) {
 
 function schedule(user, day) {
   need(user, [...STAFF, 'patient']);
-  return db.prepare('SELECT * FROM doctors ORDER BY id').all().map(doctor => {
+  return db.prepare('SELECT * FROM doctors WHERE deleted = 0 ORDER BY id').all().map(doctor => {
     const cells = {};
     slots(doctor, day).forEach(time => {
       const appointment = db.prepare(`
@@ -341,6 +388,51 @@ function login(body) {
   return createSession(user.id);
 }
 
+// Створює або змінює акаунт лікаря чи пацієнта. Порожній пароль залишає старий.
+function accountInput(body, userId = null) {
+  const login = String(body.login || '').trim().toLowerCase();
+  const password = String(body.password || '');
+  if (!/^[\p{L}\p{N}._-]{3,30}$/u.test(login)) fail('Логін: 3–30 символів (літери, цифри, . _ -).');
+  if (db.prepare('SELECT id FROM users WHERE login = ? AND id IS NOT ?').get(login, userId)) fail('Такий логін уже зайнятий.');
+  if ((!userId || password) && (password.length < 6 || password.length > 200)) fail('Пароль має містити щонайменше 6 символів.');
+  return { login, password };
+}
+
+function accountOf(column, id) {
+  return db.prepare(`SELECT id FROM users WHERE ${column} = ?`).get(id)?.id ?? null;
+}
+
+function updateAccount(userId, { login, password }, name) {
+  db.prepare('UPDATE users SET login = ?, name = ? WHERE id = ?').run(login, name, userId);
+  if (!password) return;
+  const salt = crypto.randomBytes(16).toString('hex');
+  db.prepare('UPDATE users SET salt = ?, hash = ? WHERE id = ?').run(salt, hashPassword(password, salt), userId);
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
+}
+
+function findDoctor(id) {
+  const doctor = find('doctors', id);
+  if (doctor.deleted) fail('Лікаря видалено.');
+  return doctor;
+}
+
+// Історія прийомів лишається, майбутні записи скасовуються.
+function removeDoctor(id) {
+  findDoctor(id);
+  db.prepare("UPDATE appointments SET status = 'Скасовано' WHERE doctor_id = ? AND date >= ? AND status IN ('Заплановано', 'Підтверджено')")
+    .run(id, localDay(new Date()));
+  db.prepare("UPDATE requests SET doctor_id = NULL WHERE doctor_id = ? AND status = 'Нова'").run(id);
+  db.prepare('DELETE FROM users WHERE doctor_id = ?').run(id);
+  db.prepare('UPDATE doctors SET deleted = 1 WHERE id = ?').run(id);
+}
+
+function removePatient(id) {
+  find('patients', id);
+  ['admissions', 'appointments', 'requests'].forEach(t => db.prepare(`DELETE FROM ${t} WHERE patient_id = ?`).run(id));
+  db.prepare('DELETE FROM users WHERE patient_id = ?').run(id);
+  db.prepare('DELETE FROM patients WHERE id = ?').run(id);
+}
+
 function action(user, pathname, body) {
   if (pathname === '/api/requests') {
     need(user, ['patient', 'admin']);
@@ -350,10 +442,10 @@ function action(user, pathname, body) {
     const date = body.date || null;
     const time = body.time || null;
     if (date && date < localDay(new Date())) fail('Дата вже минула.');
-    if (doctor) find('doctors', doctor);
+    findDoctor(doctor);
     if (time && !/^([01]\d|2[0-3]):(00|30)$/.test(time)) fail('Оберіть час із кроком 30 хвилин.');
     db.prepare('INSERT INTO requests (patient_id, doctor_id, date, time, note, status) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(patient, doctor, date, time, String(body.note || '').slice(0, 500), 'Нова');
+      .run(patient, doctor, date, time, '', 'Нова');
   } else if (pathname === '/api/requests/reject') {
     need(user, OFFICE);
     db.prepare("UPDATE requests SET status = 'Відхилено' WHERE id = ? AND status = 'Нова'").run(number(body.id));
@@ -370,6 +462,7 @@ function action(user, pathname, body) {
     find('patients', patientId);
     find('doctors', doctorId);
     const old = own ? find('appointments', own) : null;
+    checkStay(old, status, patientId);
     const moved = !old || old.status === 'Скасовано' || old.doctor_id !== doctorId || old.date !== date || old.time !== time;
     if (status !== 'Скасовано' && moved) checkSlot(doctorId, date, time, own);
     if (old) {
@@ -379,9 +472,6 @@ function action(user, pathname, body) {
       db.prepare('INSERT INTO appointments (patient_id, doctor_id, date, time, status) VALUES (?, ?, ?, ?, ?)')
         .run(patientId, doctorId, date, time, status);
     }
-    const savedId = own || db.prepare('SELECT last_insert_rowid() AS id').get().id;
-    const note = body.request_id ? db.prepare('SELECT note FROM requests WHERE id = ?').get(number(body.request_id))?.note : body.note;
-    if (note !== undefined) db.prepare('UPDATE appointments SET note = ? WHERE id = ?').run(String(note).slice(0, 500), savedId);
     if (body.request_id) {
       const requestId = number(body.request_id);
       const request = db.prepare("SELECT * FROM requests WHERE id = ? AND patient_id = ? AND status = 'Нова'")
@@ -391,7 +481,9 @@ function action(user, pathname, body) {
     }
   } else if (pathname === '/api/appointments/cancel') {
     need(user, OFFICE);
-    db.prepare("UPDATE appointments SET status = 'Скасовано' WHERE id = ?").run(number(body.id));
+    const a = find('appointments', number(body.id));
+    checkStay(a, 'Скасовано', a.patient_id);
+    db.prepare("UPDATE appointments SET status = 'Скасовано' WHERE id = ?").run(a.id);
   } else if (pathname === '/api/appointments/medical') {
     need(user, ['doctor', 'admin']);
     const id = number(body.id);
@@ -401,17 +493,20 @@ function action(user, pathname, body) {
     const treatment = String(body.treatment || '').trim().slice(0, 2000);
     const status = String(body.status || a.status);
     if (!STATUSES.includes(status)) fail('Невідомий статус.');
+    const stay = stayOf(id);
+    if (stay ? !['На стаціонарі', 'Виписано'].includes(status) : ['На стаціонарі', 'Виписано'].includes(status) && status !== a.status) {
+      fail(stay ? 'Пацієнт лежить у палаті: залиште його на стаціонарі або випишіть.' : 'Цей статус встановлюється лише через стаціонар.');
+    }
     const closed = status === 'Завершено' || status === 'Виписано';
     if (closed && !diagnosis) fail('Вкажіть діагноз.');
     if (a.status === 'Скасовано' && status !== 'Скасовано') checkSlot(a.doctor_id, a.date, a.time, id);
     db.prepare('UPDATE appointments SET diagnosis = ?, treatment = ?, status = ?, closed_at = ? WHERE id = ?')
       .run(diagnosis, treatment, status, closed ? new Date().toISOString() : '', id);
     const active = db.prepare('SELECT * FROM admissions WHERE patient_id = ? AND discharged_at IS NULL').get(a.patient_id);
-    if (status === 'Виписано' && active) {
-      db.prepare('UPDATE admissions SET discharged_at = ? WHERE id = ?').run(new Date().toISOString(), active.id);
-      db.prepare('UPDATE wards SET occupied = occupied - 1 WHERE id = ?').run(active.ward_id);
+    if (status === 'Виписано' && stay) {
+      db.prepare('UPDATE admissions SET discharged_at = ? WHERE id = ?').run(new Date().toISOString(), stay.id);
     }
-    if (status === 'Виписано' || (status === 'Завершено' && !active)) {
+    if ((status === 'Виписано' && stay) || (status === 'Завершено' && !active)) {
       db.prepare('UPDATE patients SET status = ? WHERE id = ?').run(status === 'Виписано' ? 'Виписано' : 'Амбулаторно', a.patient_id);
     }
   } else if (pathname === '/api/admissions') {
@@ -419,7 +514,7 @@ function action(user, pathname, body) {
     const patientId = number(body.patient_id);
     const wardId = number(body.ward_id);
     const doctorId = user.role === 'doctor' ? user.doctor_id : number(body.doctor_id);
-    const ward = find('wards', wardId);
+    const ward = db.prepare(`${WARDS} WHERE w.id = ?`).get(wardId) || fail('Палату не знайдено.');
     if (ward.occupied >= ward.capacity) fail('У палаті немає вільних місць.');
     const active = db.prepare("SELECT id FROM admissions WHERE patient_id = ? AND discharged_at IS NULL").get(patientId);
     if (active) fail('Пацієнт уже перебуває на стаціонарі.');
@@ -427,7 +522,6 @@ function action(user, pathname, body) {
     const now = new Date().toISOString();
     db.prepare('INSERT INTO admissions (patient_id, doctor_id, ward_id, appointment_id, admitted_at) VALUES (?, ?, ?, ?, ?)')
       .run(patientId, doctorId, wardId, appointmentId, now);
-    db.prepare('UPDATE wards SET occupied = occupied + 1 WHERE id = ?').run(wardId);
     db.prepare("UPDATE patients SET status = 'На стаціонарі' WHERE id = ?").run(patientId);
     if (appointmentId) db.prepare("UPDATE appointments SET ward_id = ?, status = 'На стаціонарі' WHERE id = ?").run(wardId, appointmentId);
   } else if (pathname === '/api/admissions/discharge') {
@@ -436,22 +530,43 @@ function action(user, pathname, body) {
     const admission = find('admissions', id);
     if (user.role === 'doctor' && admission.doctor_id !== user.doctor_id) fail('Недостатньо прав.', 403);
     if (admission.discharged_at) fail('Пацієнта вже виписано.');
-    db.prepare('UPDATE admissions SET discharged_at = ? WHERE id = ?').run(new Date().toISOString(), id);
-    db.prepare('UPDATE wards SET occupied = occupied - 1 WHERE id = ?').run(admission.ward_id);
-    db.prepare("UPDATE patients SET status = 'Виписано' WHERE id = ?").run(admission.patient_id);
-    if (admission.appointment_id) db.prepare("UPDATE appointments SET status = 'Виписано', closed_at = ? WHERE id = ?")
-      .run(new Date().toISOString(), admission.appointment_id);
+    const diagnosis = String(body.diagnosis || '').trim().slice(0, 1000);
+    const treatment = String(body.treatment || '').trim().slice(0, 2000);
+    if (!diagnosis || !treatment) fail('Для виписки вкажіть діагноз і лікування.');
+    const now = new Date().toISOString();
+    db.prepare('UPDATE admissions SET discharged_at = ? WHERE id = ?').run(now, id);
+    db.prepare("UPDATE patients SET status = 'Виписано', diagnosis = ? WHERE id = ?").run(diagnosis, admission.patient_id);
+    if (admission.appointment_id) db.prepare("UPDATE appointments SET status = 'Виписано', diagnosis = ?, treatment = ?, closed_at = ? WHERE id = ?")
+      .run(diagnosis, treatment, now, admission.appointment_id);
   } else if (pathname === '/api/patients') {
     need(user, OFFICE);
     const name = text(body, 'name');
+    const account = accountInput(body);
     const result = db.prepare('INSERT INTO patients (name, age, phone, diagnosis, status) VALUES (?, ?, ?, ?, ?)')
       .run(name, number(body.age), text(body, 'phone'), 'Діагноз не встановлено', 'Амбулаторно');
-    db.prepare('UPDATE patients SET identifier = ?, birth_date = ?, address = ? WHERE id = ?')
-      .run(String(body.identifier || '').trim().slice(0, 50), String(body.birth_date || '').trim(), String(body.address || '').trim().slice(0, 300), result.lastInsertRowid);
-    const login = `p-${String(result.lastInsertRowid).padStart(5, '0')}`;
-    const password = crypto.randomBytes(5).toString('hex');
-    makeUser(login, password, 'patient', name, result.lastInsertRowid);
-    return { message: `Пацієнта додано. Логін: ${login} · Пароль: ${password} (запишіть, пароль показується лише раз).` };
+    db.prepare('UPDATE patients SET birth_date = ?, address = ? WHERE id = ?')
+      .run(String(body.birth_date || '').trim(), String(body.address || '').trim().slice(0, 300), result.lastInsertRowid);
+    makeUser(account.login, account.password, 'patient', name, result.lastInsertRowid);
+  } else if (pathname === '/api/patients/account') {
+    need(user, OFFICE);
+    const patient = find('patients', number(body.id));
+    const userId = accountOf('patient_id', patient.id);
+    const account = accountInput(body, userId);
+    if (userId) updateAccount(userId, account, patient.name);
+    else makeUser(account.login, account.password, 'patient', patient.name, patient.id);
+  } else if (pathname === '/api/staff') {
+    need(user, ['admin']);
+    if (!['admin', 'registry'].includes(body.role)) fail('Невідома роль.');
+    const name = text(body, 'name');
+    const account = accountInput(body);
+    makeUser(account.login, account.password, body.role, name);
+  } else if (pathname === '/api/staff/delete') {
+    need(user, ['admin']);
+    const target = find('users', number(body.id));
+    if (target.id === user.id) fail('Не можна видалити власний акаунт.');
+    if (target.role === 'patient') fail('Це акаунт пацієнта.');
+    if (target.doctor_id) removeDoctor(target.doctor_id);
+    else db.prepare('DELETE FROM users WHERE id = ?').run(target.id);
   } else if (pathname === '/api/doctors') {
     need(user, ['admin']);
     const workStart = text(body, 'work_start');
@@ -461,30 +576,33 @@ function action(user, pathname, body) {
         workStart >= workEnd || !workDays.split(',').every(d => /^[1-7]$/.test(d))) {
       fail('Перевірте робочі дні та години.');
     }
-    if (body.id) {
+    const name = text(body, 'name');
+    const fields = [name, text(body, 'specialty'), text(body, 'office'), workDays, workStart, workEnd];
+    const id = body.id ? findDoctor(number(body.id)).id : null;
+    const userId = id ? accountOf('doctor_id', id) : null;
+    const account = accountInput(body, userId);
+    let doctorId = id;
+    if (id) {
       db.prepare('UPDATE doctors SET name = ?, specialty = ?, office = ?, work_days = ?, work_start = ?, work_end = ? WHERE id = ?')
-        .run(text(body, 'name'), text(body, 'specialty'), text(body, 'office'), workDays, workStart, workEnd, number(body.id));
+        .run(...fields, id);
     } else {
-      db.prepare('INSERT INTO doctors (name, specialty, office, work_days, work_start, work_end) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(text(body, 'name'), text(body, 'specialty'), text(body, 'office'), workDays, workStart, workEnd);
+      doctorId = db.prepare('INSERT INTO doctors (name, specialty, office, work_days, work_start, work_end) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(...fields).lastInsertRowid;
     }
+    if (userId) updateAccount(userId, account, name);
+    else makeUser(account.login, account.password, 'doctor', name, null, doctorId);
   } else if (pathname === '/api/wards') {
     need(user, ['admin']);
     const capacity = number(body.capacity);
-    const occupied = number(body.occupied);
-    if (occupied > capacity) fail('Зайнято більше, ніж місць у палаті.');
-    db.prepare('INSERT INTO wards (name, capacity, occupied) VALUES (?, ?, ?)').run(text(body, 'name'), capacity, occupied);
+    db.prepare('INSERT INTO wards (name, capacity, occupied) VALUES (?, ?, 0)').run(text(body, 'name'), capacity);
   } else if (pathname === '/api/delete') {
     const kind = body.type;
     if (!['patients', 'doctors', 'wards'].includes(kind)) fail('Невідомий тип.');
-    need(user, kind === 'patients' ? OFFICE : ['admin']);
+    need(user, ['admin']);
     const id = number(body.id);
-    const column = kind === 'patients' ? 'patient_id' : kind === 'doctors' ? 'doctor_id' : null;
-    if (column && db.prepare(`SELECT id FROM appointments WHERE ${column} = ? LIMIT 1`).get(id)) {
-      fail('Дію відхилено: час зайнятий або запис має пов’язані записи.');
-    }
-    if (kind === 'patients') db.prepare('DELETE FROM requests WHERE patient_id = ?').run(id);
-    db.prepare(`DELETE FROM ${kind} WHERE id = ?`).run(id);
+    if (kind === 'patients') removePatient(id);
+    else if (kind === 'doctors') removeDoctor(id);
+    else db.prepare('DELETE FROM wards WHERE id = ?').run(id);
   } else {
     fail('Не знайдено.', 404);
   }

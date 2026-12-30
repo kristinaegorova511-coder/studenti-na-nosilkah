@@ -6,6 +6,7 @@ const icons = {
   doctors: '<circle cx="12" cy="8" r="4"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/><path d="m18 11 3 3-3 3"/>',
   appointments: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><path d="m8 15 2 2 5-5"/>',
   wards: '<path d="M3 21V4h18v17M3 10h18M7 21v-6h10v6"/><path d="M7 7h3m4 0h3"/>',
+  staff: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3a5 5 0 0 1 4 4v2"/>',
   reports: '<path d="M3 3v18h18M8 16v-4m5 4V7m5 9v-6"/>',
   logout: '<path d="M10 17l5-5-5-5m5 5H2m10-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
@@ -96,7 +97,7 @@ function landingView() {
         </div>
       </div></section>
       <section class="public-section public-section-muted" id="doctors"><div class="public-container"><div class="section-heading"><span>НАША КОМАНДА</span><h2>Лікарі, яким можна довіряти</h2><p>Професійна допомога у різних напрямках медицини.</p></div><div class="doctor-grid">
-        ${state.doctors.map((d, i) => `<article class="doctor-card"><div class="doctor-avatar doctor-avatar-${i + 1}">${esc(d.name.replace('Др. ', '').split(' ').map(x => x[0]).join('').slice(0, 2))}</div><h3>${esc(d.name)}</h3><p>${esc(d.specialty)}</p><span>${esc(d.office)} · записи за графіком</span><button class="text-link" type="button" data-public="register" data-doctor="${esc(d.name)}">Записатися</button></article>`).join('')}
+        ${state.doctors.map((d, i) => `<article class="doctor-card"><div class="doctor-avatar doctor-avatar-${i + 1}">${esc(d.name.split(' ').map(x => x[0]).join('').slice(0, 2))}</div><h3>${esc(d.name)}</h3><p>${esc(d.specialty)}</p><span>${esc(d.office)} · записи за графіком</span><button class="text-link" type="button" data-public="register" data-doctor="${esc(d.name)}">Записатися</button></article>`).join('')}
       </div></div></section>
       <section class="public-section" id="services"><div class="public-container"><div class="section-heading"><span>НАШІ ПОСЛУГИ</span><h2>Комплексна турбота про здоров’я</h2></div><div class="service-list"><div><strong>Терапія</strong><span>Первинна консультація та профілактика</span></div><div><strong>Кардіологія</strong><span>Діагностика та лікування серцево-судинних захворювань</span></div><div><strong>Неврологія</strong><span>Допомога при захворюваннях нервової системи</span></div><div><strong>Лабораторна діагностика</strong><span>Аналізи та сучасні методи обстеження</span></div></div></div></section>
       <section class="public-cta"><div class="public-container"><div><span>ПОТУРБУЙТЕСЯ ПРО СВОЄ ЗДОРОВ’Я</span><h2>Створіть запис до лікаря прямо зараз</h2><p>Увійдіть у кабінет пацієнта та надішліть заявку. Картку пацієнта створює реєстратура.</p></div><button class="button primary" type="button" data-public="register">Записатися до лікаря</button></div></section>
@@ -141,9 +142,11 @@ const active = () => state.admissions.filter(a => !a.discharged_at);
 const info = items => `<span class="plate-grid">${items.map(([l, v]) => `<span><small>${l}</small>${v}</span>`).join('')}</span>`;
 const plate = (q, head, body, attr = '') => `<details class="panel plate" data-q="${esc(q.toLowerCase())}" ${attr}><summary>${info(head)}</summary><div class="plate-body">${body}</div></details>`;
 const list = (items, empty) => `<div class="plates">${items.join('') || `<p class="panel empty">${empty}</p>`}</div>`;
-const searchPanel = hint => `<div class="panel filters"><div class="search-input">${icon('search')}<input data-search placeholder="${hint}"></div></div>`;
-const area = (label, name, value = '') => `<label class="field">${label}<textarea name="${name}" rows="3">${esc(value)}</textarea></label>`;
+const searchPanel = (hint, extra = '') => `<div class="panel filters"><div class="search-input">${icon('search')}<input data-search placeholder="${hint}"></div>${extra}</div>`;
+const area = (label, name, value = '', required = false) => `<label class="field">${label}<textarea name="${name}" rows="3" ${required ? 'required' : ''}>${esc(value)}</textarea></label>`;
 const docOptions = () => state.doctors.map(d => [d.id, `${d.name} · ${d.specialty}`]);
+const accountFields = (login = '', optional = false) => `<label class="field">Логін<input name="login" value="${esc(login)}" autocomplete="off" required></label><label class="field">${optional ? 'Новий пароль (порожньо — без змін)' : 'Пароль'}<input name="password" type="password" autocomplete="new-password" minlength="6" ${optional ? '' : 'required'}></label>`;
+const isAdmin = () => role() === 'admin';
 const patientOptions = () => state.patients.map(p => [p.id, `${P(p.id)} · ${p.name}`]);
 
 function appointmentList(items) {
@@ -154,15 +157,20 @@ function appointmentList(items) {
     return plate(`${A(a.id)} ${P(a.patient_id)} ${a.patient}`, [
       ['Запис', A(a.id)], ['Пацієнт', `${esc(a.patient)}<br>${P(a.patient_id)}`], ['Лікар', esc(a.doctor)],
       ['Кабінет', esc(office_)], ['Дата й час', `${dateUa(a.date)} ${esc(a.time)}`], ['Статус', badge(a.status)]
-    ], info([['Примітка пацієнта', esc(a.note || '—')], ['Діагноз', esc(a.diagnosis || 'Ще не виставлений')], ['Лікування', esc(a.treatment || 'Ще не призначене')]]) + `<div class="plate-actions">${actions}</div>`);
+    ], info([['Діагноз', esc(a.diagnosis || 'Ще не виставлений')], ['Лікування', esc(a.treatment || 'Ще не призначене')]]) + `<div class="plate-actions">${actions}</div>`);
   }), 'Записів поки немає.');
 }
 
 function requestList() {
   const items = state.requests.filter(r => r.status === 'Нова');
-  return `<h2 class="block-title">Заяви на запис (${items.length})</h2>` + table(['Заява', 'Пацієнт', 'Лікар', 'Бажаний час', 'Примітка', 'Дії'],
-    items.map(r => [Z(r.id), `${esc(r.patient)}<br>${P(r.patient_id)}`, esc(r.doctor || 'Не вказано'), `${dateUa(r.date)} ${esc(r.time || '')}`, esc(r.note || '—'),
+  return `<h2 class="block-title">Заяви на запис (${items.length})</h2>` + table(['Заява', 'Пацієнт', 'Лікар', 'Бажаний час', 'Дії'],
+    items.map(r => [Z(r.id), `${esc(r.patient)}<br>${P(r.patient_id)}`, esc(r.doctor || 'Не вказано'), `${dateUa(r.date)} ${esc(r.time || '')}`,
       small('Переглянути й прийняти', `data-assign="${r.id}"`, 'primary') + ' ' + small('Відхилити', `data-reject="${r.id}"`)]));
+}
+
+function myRequestList() {
+  return `<h2 class="block-title">Мої заяви (${state.requests.length})</h2>` + table(['Заява', 'Лікар', 'Бажаний час', 'Статус'],
+    state.requests.map(r => [Z(r.id), esc(r.doctor || 'Не вказано'), `${dateUa(r.date)} ${esc(r.time || '')}`, badge(r.status)]));
 }
 
 const newestFirst = () => [...state.appointments].sort((a, b) => `${b.date} ${b.time}`.localeCompare(`${a.date} ${a.time}`));
@@ -186,9 +194,10 @@ const views = {
     return heading('Пацієнти', 'Пошук за ПІБ або ідентифікаційним номером.', canReg() ? small('Додати пацієнта', 'data-new="patient"', 'primary') : '') + searchPanel('ПІБ або ідент. номер') +
       list(state.patients.map(p => {
         const adm = active().find(a => a.patient_id === p.id);
-        return `<article class="panel plate" data-q="${esc(`${p.name} ${p.identifier} ${P(p.id)}`.toLowerCase())}"><div class="plate-row">${info([
-          ['Ідент. номер', `${esc(p.identifier || '—')}<br>${P(p.id)}`], ['ПІБ', esc(p.name)], ['Вік', p.age], ['Телефон', esc(p.phone)],
-          ['Проживання', esc(p.address || '—')], ['Відділення, палата', adm ? esc(adm.ward) : '—'], ['Статус', badge(p.status)]])}</div></article>`;
+        const actions = canReg() ? small('Логін і пароль', `data-account="${p.id}"`) + (isAdmin() ? small('Видалити', `data-remove-patient="${p.id}"`) : '') : '';
+        return `<article class="panel plate" data-q="${esc(`${p.name} ${P(p.id)}`.toLowerCase())}"><div class="plate-row">${info([
+          ['Ідент. номер', P(p.id)], ['ПІБ', esc(p.name)], ['Вік', p.age], ['Телефон', esc(p.phone)],
+          ['Проживання', esc(p.address || '—')], ['Відділення, палата', adm ? esc(adm.ward) : '—'], ['Статус', badge(p.status)], ...(canReg() ? [['Логін', esc(p.login || '—')]] : [])])}${actions ? `<div class="plate-actions">${actions}</div>` : ''}</div></article>`;
       }), 'Пацієнтів поки немає.');
   },
   doctors() {
@@ -196,29 +205,36 @@ const views = {
     return heading('Лікарі', 'Натисніть на лікаря, щоб побачити вільні дні.', admin ? small('Додати лікаря', 'data-new="doctor"', 'primary') : '') +
       list(state.doctors.map(d => plate(d.name, [['ПІБ', esc(d.name)], ['Спеціальність', esc(d.specialty)], ['Кабінет', esc(d.office)],
         ['Робочі дні', d.work_days.split(',').map(n => DAYS[n - 1]).join(', ')], ['Години', `${esc(d.work_start)}–${esc(d.work_end)}`]],
-      `<div data-calendar></div>${admin ? `<div class="plate-actions">${small('Редагувати', `data-doctor="${d.id}"`)}</div>` : ''}`, `data-doc-id="${d.id}"`)), 'Лікарів поки немає.');
+      `<div data-calendar></div>${admin ? `<div class="plate-actions">${small('Редагувати', `data-doctor="${d.id}"`)}${small('Видалити', `data-remove-doctor="${d.id}"`)}</div>` : ''}`, `data-doc-id="${d.id}"`)), 'Лікарів поки немає.');
   },
   appointments() {
     const mine = role() === 'patient';
     const buttons = (mine || role() === 'admin' ? small('Подати заяву', 'data-new="request"', 'primary') : '') + (mine ? '' : small('Створити запис', 'data-new="appointment"', 'primary'));
     return heading(mine ? 'Мої записи' : 'Записи', 'Від найновішої дати до найстарішої.', `<div class="plate-actions">${buttons}</div>`) +
       (canReg() ? requestList() + '<h2 class="block-title">Усі записи</h2>' : '') +
+      (mine ? myRequestList() + '<h2 class="block-title">Записи на прийом</h2>' : '') +
       (role() === 'doctor'
         ? `<h2 class="block-title">Мої записи</h2>${appointmentList(newestFirst().filter(own))}<h2 class="block-title">Записи інших лікарів</h2>${appointmentList(newestFirst().filter(a => !own(a)))}`
         : appointmentList(newestFirst()));
   },
+  staff() {
+    const names = { admin: 'Адміністратор', registry: 'Реєстратор', doctor: 'Лікар' };
+    return heading('Персонал', 'Акаунти працівників. Лікарів додають у вкладці «Лікарі».', small('Додати працівника', 'data-new="staff"', 'primary')) +
+      table(['ПІБ', 'Роль', 'Логін', ''], state.staff.map(u => [esc(u.name), names[u.role], esc(u.login),
+        u.login === state.user.login ? 'Ваш акаунт' : small('Видалити', `data-remove-staff="${u.id}"`)]));
+  },
   wards() {
     return heading('Палати', 'Натисніть на палату, щоб побачити пацієнтів.', role() === 'admin' ? small('Додати палату', 'data-new="ward"', 'primary') : '') +
-      searchPanel('Відділення, палата, ПІБ або номер пацієнта') + '<label class="only-free"><input type="checkbox" data-free> Лише вільні палати</label>' +
+      searchPanel('Відділення, палата, ПІБ або номер пацієнта', `<label class="only-free"><input type="checkbox" data-free><span class="switch" aria-hidden="true"></span>Лише вільні палати</label><span class="ward-count">Зайняті палати: <strong>${state.wards.filter(w => w.occupied > 0).length} / ${state.wards.length}</strong></span>`) +
       list(state.wards.map(w => {
         const [dept, room = '—'] = w.name.split(' · ');
         const lying = active().filter(a => a.ward_id === w.id).map(a => ({ ...a, p: state.patients.find(p => p.id === a.patient_id) || {} }));
-        const free = w.capacity - w.occupied, extra = w.occupied - lying.length;
-        const rows = lying.map(a => [`${esc(a.p.identifier || '—')}<br>${P(a.patient_id)}`, esc(a.patient), esc(a.doctor), dateUa(a.admitted_at.slice(0, 10)),
+        const free = w.capacity - w.occupied;
+        const rows = lying.map(a => [P(a.patient_id), esc(a.patient), esc(a.doctor), dateUa(a.admitted_at.slice(0, 10)),
           role() === 'admin' || a.doctor_id === state.user.doctor_id ? small('Виписати', `data-discharge="${a.id}"`) : '']);
-        return plate(`${w.name} ${lying.map(a => `${a.patient} ${a.p.identifier} ${P(a.patient_id)}`).join(' ')}`,
-          [['Відділення', esc(dept)], ['Палата', esc(room)], ['Місця (вільні / всього)', `${free} / ${w.capacity}`], ['Стан', badge(free > 0 ? 'Вільні місця' : 'Заповнено')]],
-          table(['Ідент. номер', 'ПІБ', 'Лікар', 'З дати', ''], rows) + (extra > 0 ? `<p>Ще ${extra} місць зайнято без внесених даних про пацієнтів.</p>` : ''), `data-has-free="${free > 0 ? 1 : 0}"`);
+        return plate(`${w.name} ${lying.map(a => `${a.patient} ${P(a.patient_id)}`).join(' ')}`,
+          [['Відділення', esc(dept)], ['Палата', esc(room)], ['Місця (зайняті / всього)', `${w.occupied} / ${w.capacity}`], ['Стан', badge(free > 0 ? 'Вільні місця' : 'Заповнено')]],
+          table(['Ідент. номер', 'ПІБ', 'Лікар', 'З дати', ''], rows), `data-has-free="${free > 0 ? 1 : 0}"`);
       }), 'Палат поки немає.');
   }
 };
@@ -231,13 +247,20 @@ function formPage(title, subtitle, fields, path, message, extra = {}, submit = '
   return form;
 }
 
+// Поки пацієнт у палаті, статус змінюється тільки випискою.
+function statusOptions(a, medical = false) {
+  const stay = active().some(s => s.appointment_id === a.id);
+  const list = stay ? [a.status, ...(medical ? ['Виписано'] : [])] : ['Заплановано', 'Підтверджено', 'Завершено', 'Скасовано', a.status];
+  return [...new Set(list)].map(x => [x, x]);
+}
+
 function appointmentForm(appt, request) {
   const src = appt || request || {};
   const doctors = role() === 'doctor' ? docOptions().filter(d => d[0] === state.user.doctor_id) : docOptions();
   const form = formPage(appt ? `Запис ${A(appt.id)}` : request ? `Заява ${Z(request.id)}` : 'Новий запис', 'Перевірте дані та оберіть вільний час у таблиці.',
     select('Пацієнт', 'patient_id', patientOptions(), src.patient_id) + select('Лікар', 'doctor_id', role() === 'doctor' ? doctors : [['', 'Оберіть лікаря'], ...doctors], src.doctor_id) +
     field('Дата', 'date', 'date', src.date || day) + select('Час', 'time', [], '') + '<p data-hint></p>' +
-    (appt ? area('Примітка пацієнта', 'note', appt.note) : '') + (appt ? select('Статус', 'status', ['Заплановано', 'Підтверджено', 'На стаціонарі', 'Завершено', 'Виписано', 'Скасовано'].map(x => [x, x]), appt.status) : ''),
+    (appt ? select('Статус', 'status', statusOptions(appt), appt.status) : ''),
     '/api/appointments', 'Запис збережено.', { id: appt?.id, request_id: request?.id });
   const el = form.elements;
   let start = src.date || day;
@@ -279,7 +302,7 @@ function appointmentForm(appt, request) {
 function medicalForm(a) {
   formPage(`Заключення по ${A(a.id)}`, `${a.patient}, ${dateUa(a.date)} ${a.time}`,
     area('Діагноз', 'diagnosis', a.diagnosis) + area('Лікування', 'treatment', a.treatment) +
-    select('Статус', 'status', ['Заплановано', 'Підтверджено', 'Завершено', 'Виписано', 'Скасовано', ...(a.status === 'На стаціонарі' ? ['На стаціонарі'] : [])].map(x => [x, x]), a.status),
+    select('Статус', 'status', statusOptions(a, true), a.status),
     '/api/appointments/medical', 'Заключення збережено.', { id: a.id });
 }
 
@@ -298,16 +321,28 @@ function withGrid(form) {
 }
 
 const forms = {
-  patient: () => formPage('Новий пацієнт', 'Усі поля обов’язкові.', field('ПІБ', 'name') + field('Ідентифікаційний номер', 'identifier') + field('Дата народження', 'birth_date', 'date') + field('Вік', 'age', 'number') + field('Телефон', 'phone', 'tel') + field('Місце проживання', 'address'), '/api/patients', 'Пацієнта додано.'),
+  patient: () => formPage('Новий пацієнт', 'Усі поля обов’язкові.', field('ПІБ', 'name') + field('Дата народження', 'birth_date', 'date') + field('Вік', 'age', 'number') + field('Телефон', 'phone', 'tel') + field('Місце проживання', 'address') + accountFields(), '/api/patients', 'Пацієнта додано.'),
   appointment: () => appointmentForm(),
   request: () => withGrid(formPage('Заява на прийом', 'Оберіть лікаря. Дату й час можна не вказувати.',
     (role() === 'admin' ? select('Пацієнт', 'patient_id', patientOptions(), '') : '') +
     select('Лікар', 'doctor_id', [['', 'Оберіть лікаря'], ...docOptions()], '') +
     `<label class="field">Дата<input name="date" type="date" min="${iso(new Date())}"></label>` + select('Час', 'time', [['', 'Не вказувати'], ...Array.from({ length: 20 }, (_, i) => { const t = `${String(8 + Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`; return [t, t]; })], '', false),
     '/api/requests', 'Заяву надіслано.', {}, 'Подати заяву')),
-  doctor: d => formPage(d ? 'Редагування лікаря' : 'Новий лікар', 'Робочі дні: 1 = пн … 7 = нд.', field('ПІБ', 'name', 'text', d?.name) + field('Спеціальність', 'specialty', 'text', d?.specialty) + field('Кабінет', 'office', 'text', d?.office) + field('Робочі дні', 'work_days', 'text', d?.work_days || '1,2,3,4,5') + field('Початок', 'work_start', 'time', d?.work_start || '09:00') + field('Кінець', 'work_end', 'time', d?.work_end || '17:00'), '/api/doctors', 'Лікаря збережено.', { id: d?.id }),
-  ward: () => formPage('Нова палата', 'Назва у форматі «Відділення · Палата 5».', field('Назва', 'name') + field('Місткість', 'capacity', 'number') + field('Зайнято', 'occupied', 'number', 0), '/api/wards', 'Палату додано.')
+  doctor: d => formPage(d ? 'Редагування лікаря' : 'Новий лікар', 'Робочі дні: 1 = пн … 7 = нд.', field('ПІБ', 'name', 'text', d?.name) + field('Спеціальність', 'specialty', 'text', d?.specialty) + field('Кабінет', 'office', 'text', d?.office) + field('Робочі дні', 'work_days', 'text', d?.work_days || '1,2,3,4,5') + field('Початок', 'work_start', 'time', d?.work_start || '09:00') + field('Кінець', 'work_end', 'time', d?.work_end || '17:00') + accountFields(d?.login, Boolean(d?.login)), '/api/doctors', 'Лікаря збережено.', { id: d?.id }),
+  staff: () => formPage('Новий працівник', 'Акаунт адміністратора або реєстратора.', field('ПІБ', 'name') + select('Роль', 'role', [['registry', 'Реєстратор'], ['admin', 'Адміністратор']], 'registry') + accountFields(), '/api/staff', 'Працівника додано.'),
+  ward: () => formPage('Нова палата', 'Назва у форматі «Відділення · Палата 5».', field('Назва', 'name') + field('Місткість', 'capacity', 'number'), '/api/wards', 'Палату додано.')
 };
+
+function patientAccountForm(p) {
+  formPage('Акаунт пацієнта', `${p.name}, ${P(p.id)}`, accountFields(p.login, Boolean(p.login)), '/api/patients/account', 'Логін і пароль збережено.', { id: p.id });
+}
+
+function dischargeForm(stay) {
+  const a = state.appointments.find(x => x.id === stay.appointment_id) || {};
+  formPage(`Виписка: ${esc(stay.patient)}`, `${P(stay.patient_id)} · ${stay.ward}`,
+    area('Діагноз', 'diagnosis', a.diagnosis, true) + area('Лікування', 'treatment', a.treatment, true),
+    '/api/admissions/discharge', 'Пацієнта виписано.', { id: stay.id }, 'Виписати');
+}
 
 function admissionForm(a) {
   formPage(`Стаціонар: ${esc(a.patient)}`, 'Оберіть палату з вільним місцем.', select('Палата', 'ward_id', state.wards.filter(w => w.capacity > w.occupied).map(w => [w.id, w.name]), ''),
@@ -348,12 +383,16 @@ function renderContent() {
   on('[data-new]', 'click', el => forms[el.dataset.new]());
   on('[data-doctor]', 'click', el => forms.doctor(find(state.doctors, el.dataset.doctor)));
   on('[data-doc-id]', 'toggle', el => el.open && drawGrid(el.querySelector('[data-calendar]'), el.dataset.docId));
+  on('[data-account]', 'click', el => patientAccountForm(find(state.patients, el.dataset.account)));
+  on('[data-remove-patient]', 'click', el => confirm('Видалити пацієнта разом з акаунтом, записами, заявами та медичною історією? Це незворотно.') && act('/api/delete', { type: 'patients', id: el.dataset.removePatient }, 'Пацієнта видалено.'));
+  on('[data-remove-doctor]', 'click', el => confirm('Видалити лікаря та його акаунт? Майбутні записи буде скасовано.') && act('/api/delete', { type: 'doctors', id: el.dataset.removeDoctor }, 'Лікаря видалено.'));
+  on('[data-remove-staff]', 'click', el => confirm('Видалити акаунт працівника?') && act('/api/staff/delete', { id: el.dataset.removeStaff }, 'Працівника видалено.'));
   on('[data-edit]', 'click', el => appointmentForm(find(state.appointments, el.dataset.edit)));
   on('[data-assign]', 'click', el => appointmentForm(null, find(state.requests, el.dataset.assign)));
   on('[data-medical]', 'click', el => medicalForm(find(state.appointments, el.dataset.medical)));
   on('[data-admit]', 'click', el => admissionForm(find(state.appointments, el.dataset.admit)));
   on('[data-reject]', 'click', el => confirm('Відхилити заяву?') && act('/api/requests/reject', { id: el.dataset.reject }, 'Заяву відхилено.'));
-  on('[data-discharge]', 'click', el => confirm('Виписати пацієнта?') && act('/api/admissions/discharge', { id: el.dataset.discharge }, 'Пацієнта виписано.'));
+  on('[data-discharge]', 'click', el => dischargeForm(find(state.admissions, el.dataset.discharge)));
   if (page === 'dashboard') drawCharts();
 }
 
@@ -361,8 +400,8 @@ function go(next) { page = next; render(); }
 
 function render() {
   if (!state.user) { if (page === 'landing') landingView(); else loginView(); return; }
-  const nav = (role() === 'patient' ? ['dashboard', 'appointments'] : ['dashboard', 'patients', 'doctors', 'appointments', 'wards'])
-    .map(id => [id, { dashboard: 'Огляд', patients: 'Пацієнти', doctors: 'Лікарі', appointments: 'Записи', wards: 'Палати' }[id]]);
+  const nav = (role() === 'patient' ? ['dashboard', 'appointments'] : ['dashboard', 'patients', 'doctors', 'appointments', 'wards', ...(isAdmin() ? ['staff'] : [])])
+    .map(id => [id, { dashboard: 'Огляд', patients: 'Пацієнти', doctors: 'Лікарі', appointments: 'Записи', wards: 'Палати', staff: 'Персонал' }[id]]);
   if (!nav.some(n => n[0] === page)) page = 'dashboard';
   const roleName = { admin: 'Адміністратор', registry: 'Реєстратор', doctor: 'Лікар', patient: 'Пацієнт' }[role()];
   app.innerHTML = `<div class="nav-overlay" aria-hidden="true" hidden></div>
